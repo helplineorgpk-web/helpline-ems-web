@@ -215,6 +215,9 @@ export async function getEmployeeDetail(
         checkInAccuracy: optionalNumber(doc.checkInAccuracy),
         checkInMocked: doc.checkInMocked === true,
         checkInLocationStatus: optionalText(doc.checkInLocationStatus),
+        manualEntry: doc.manualEntry === true,
+        adminName: optionalText(doc.adminName),
+        adminNote: optionalText(doc.adminNote),
         createdAt: asDate(doc.createdAt),
         project: projectId ? projects.get(projectId) ?? null : null,
       };

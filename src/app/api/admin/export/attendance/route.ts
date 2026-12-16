@@ -4,7 +4,13 @@ import { isObjectId } from "@/lib/object-id";
 import { formatTime, todayPK } from "@/lib/datetime";
 import { closeOverdueAttendance } from "@/lib/attendance";
 import { csvResponse, datesBetween, parseExportRange, toCsv } from "@/lib/csv";
-import { accuracyLabel, hasCheckinPosition, mapsUrl, missingLocationReason } from "@/lib/checkin-location";
+import {
+  accuracyLabel,
+  hasCheckinPosition,
+  isManualCheckin,
+  mapsUrl,
+  missingLocationReason,
+} from "@/lib/checkin-location";
 
 const HEADER = [
   "Date",
@@ -18,9 +24,17 @@ const HEADER = [
   "Status",
   "Check-in location",
   "Location note",
+  "Marked/edited by admin",
 ];
 
+function adminColumn(r: { manualEntry?: boolean | null; adminName?: string | null; adminNote?: string | null }) {
+  if (!r.adminName) return "";
+  const who = `${r.manualEntry ? "Marked" : "Edited"} by ${r.adminName}`;
+  return r.adminNote ? `${who}: ${r.adminNote}` : who;
+}
+
 function locationColumns(r: Parameters<typeof hasCheckinPosition>[0]) {
+  if (isManualCheckin(r)) return ["", missingLocationReason(r)];
   if (!hasCheckinPosition(r)) return ["", `Location not found: ${missingLocationReason(r)}`];
   const notes = [accuracyLabel(r.checkInAccuracy), r.checkInMocked ? "Fake GPS app detected" : ""].filter(Boolean);
   return [mapsUrl(r.checkInLat, r.checkInLng), notes.join("; ")];
@@ -83,13 +97,14 @@ export async function GET(request: Request) {
         r.checkOutAt ? hoursBetween(r.checkInAt, r.checkOutAt) : "",
         r.checkOutAt ? (r.autoCheckedOut ? "Auto checked out" : "Checked out") : "On duty",
         ...locationColumns(r),
+        adminColumn(r),
       ]);
     }
     if (date > today) continue;
     const present = new Set(day.map((r) => r.employeeId));
     for (const e of employees) {
       if (present.has(e.id) || todayPK(e.createdAt) > date) continue;
-      rows.push([date, e.employeeCode, e.name, e.designation, "", "", "", "", "Absent", "", ""]);
+      rows.push([date, e.employeeCode, e.name, e.designation, "", "", "", "", "Absent", "", "", ""]);
     }
   }
 

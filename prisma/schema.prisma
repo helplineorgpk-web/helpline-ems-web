@@ -100,6 +100,14 @@ model Attendance {
   checkInMocked   Boolean?
   // OK, or why there is no position: DENIED, SERVICES_OFF, UNAVAILABLE.
   checkInLocationStatus String?
+  // True when an admin marked this attendance from the dashboard (the staff app was not used).
+  manualEntry   Boolean?
+  // The admin who last marked or corrected this record from the dashboard, and when.
+  adminId       String?   @db.ObjectId
+  adminName     String?
+  adminEditedAt DateTime?
+  // Why the admin marked or corrected it, e.g. "App was not opening".
+  adminNote     String?
   createdAt  DateTime  @default(now())
 
   employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)

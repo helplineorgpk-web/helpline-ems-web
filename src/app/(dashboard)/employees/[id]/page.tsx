@@ -10,7 +10,14 @@ import { ErrorText, Field, PageHeader, Pagination, StatusBadge, TypeBadge } from
 import { formatDate, formatTime } from "@/lib/datetime";
 import { EMPLOYEE_STATUSES, APP_ROLES } from "@/lib/constants";
 import { EyeIcon, EyeOffIcon, IconButton, TrashIcon } from "@/components/icon-button";
-import { accuracyLabel, hasCheckinPosition, mapsUrl, missingLocationReason, type CheckinLocation } from "@/lib/checkin-location";
+import {
+  accuracyLabel,
+  hasCheckinPosition,
+  isManualCheckin,
+  mapsUrl,
+  missingLocationReason,
+  type CheckinLocation,
+} from "@/lib/checkin-location";
 
 type Project = { id: string; name: string; type: string; status: string };
 type Paging = { page: number; pages: number; total: number; pageSize: number };
@@ -31,6 +38,9 @@ type Employee = {
     checkInAt: string;
     checkOutAt: string | null;
     autoCheckedOut?: boolean;
+    manualEntry?: boolean;
+    adminName?: string | null;
+    adminNote?: string | null;
     project: { name: string } | null;
   }>;
   reports: Array<{ id: string; date: string; summary: string; submittedLate?: boolean; project: { name: string; type: string } }>;
@@ -333,9 +343,18 @@ export default function EmployeeDetailPage() {
                 {employee.attendance.map((row) => (
                   <tr key={row.id}>
                     <td>{formatDate(row.date)}</td>
-                    <td>{formatTime(row.checkInAt)}</td>
                     <td>
-                      {hasCheckinPosition(row) ? (
+                      {formatTime(row.checkInAt)}
+                      {row.adminName ? (
+                        <div className="text-xs text-muted" title={row.adminNote ? `Reason: ${row.adminNote}` : undefined}>
+                          {row.manualEntry ? "Marked" : "Edited"} by {row.adminName}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td>
+                      {isManualCheckin(row) ? (
+                        <span className="text-xs text-muted">By admin</span>
+                      ) : hasCheckinPosition(row) ? (
                         <>
                           <a
                             className="font-semibold text-leaf hover:underline"

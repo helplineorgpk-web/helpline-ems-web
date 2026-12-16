@@ -12,7 +12,13 @@ const MISSING_REASON: Record<string, string> = {
   DENIED: "Location permission not given",
   SERVICES_OFF: "Phone location (GPS) was off",
   UNAVAILABLE: "Phone could not get a location",
+  MANUAL: "Marked by admin, not from the app",
 };
+
+// Attendance an admin marked from the dashboard has no phone location by design.
+export function isManualCheckin(r: CheckinLocation) {
+  return r.checkInLocationStatus === "MANUAL";
+}
 
 export function hasCheckinPosition(
   r: CheckinLocation,

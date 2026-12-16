@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { Dropdown } from "@/components/dropdown";
+import { AttendanceDialog, type AttendanceDialogTarget } from "@/components/attendance-dialog";
 import { ExportPanel } from "@/components/export-panel";
 import { TableSkeleton } from "@/components/skeleton";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/ui";
@@ -12,12 +13,16 @@ import { telHref } from "@/lib/phone";
 import {
   accuracyLabel,
   hasCheckinPosition,
+  isManualCheckin,
   mapsUrl,
   missingLocationReason,
   type CheckinLocation,
 } from "@/lib/checkin-location";
 
 function CheckinLocationCell({ row }: { row: CheckinLocation }) {
+  if (isManualCheckin(row)) {
+    return <span className="text-xs text-muted">No location (marked by admin)</span>;
+  }
   if (!hasCheckinPosition(row)) {
     return (
       <div>
@@ -50,6 +55,10 @@ type Row = CheckinLocation & {
   checkInAt: string;
   checkOutAt: string | null;
   autoCheckedOut?: boolean | null;
+  manualEntry?: boolean | null;
+  adminName?: string | null;
+  adminEditedAt?: string | null;
+  adminNote?: string | null;
   employee: { id: string; name: string; designation: string; employeeCode: string; phone: string | null };
   project: { id: string; name: string } | null;
 };
@@ -68,27 +77,61 @@ export default function AttendancePage() {
   const [projectId, setProjectId] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
   const [data, setData] = useState<Payload | null>(null);
+  const [dialog, setDialog] = useState<AttendanceDialogTarget | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const today = todayPK();
+  // Attendance can be marked for today and past days, never ahead.
+  const canMark = date <= today;
 
   useEffect(() => {
     api<{ projects: Project[] }>("/api/admin/projects").then((d) => setProjects(d.projects));
   }, []);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     const params = new URLSearchParams({ date });
     if (projectId) params.set("projectId", projectId);
-    api<Payload>(`/api/admin/attendance?${params}`).then(setData);
+    return api<Payload>(`/api/admin/attendance?${params}`).then(setData);
   }, [date, projectId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  function saved() {
+    const name = dialog?.employee.name;
+    setNotice(name ? `Attendance saved for ${name}.` : "Attendance saved.");
+    setDialog(null);
+    load();
+  }
 
   return (
     <div>
       <PageHeader
         eyebrow="Time"
         title="Attendance"
-        description="Check-in when the employee opens the app, check-out when they submit the daily report. Times are Pakistan time."
+        description="Check-in when the employee opens the app, check-out when they submit the daily report. If the app is not working, mark attendance here. Times are Pakistan time."
       />
 
+      {notice ? (
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-leaf-soft px-4 py-3 text-sm font-medium text-leaf-dark">
+          <span>{notice}</span>
+          <button className="text-xs font-bold hover:underline" onClick={() => setNotice(null)} type="button">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <input
+          className="input"
+          type="date"
+          value={date}
+          max={today}
+          onChange={(e) => {
+            setDate(e.target.value || today);
+            setNotice(null);
+          }}
+        />
         <Dropdown
           className="sm:col-span-2"
           value={projectId}
@@ -131,6 +174,7 @@ export default function AttendancePage() {
                       <th>Check-out</th>
                       <th>Hours</th>
                       <th>Status</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
@@ -161,6 +205,24 @@ export default function AttendancePage() {
                         <td>{row.checkOutAt ? durationBetween(row.checkInAt, row.checkOutAt) : "—"}</td>
                         <td>
                           <StatusBadge status={row.checkOutAt ? (row.autoCheckedOut ? "AUTO_CHECKED_OUT" : "CHECKED_OUT") : "ON_DUTY"} />
+                          {row.adminName ? (
+                            <div className="mt-1 max-w-[16rem] text-xs text-muted">
+                              {row.manualEntry ? "Marked" : "Edited"} by {row.adminName}
+                              {row.adminNote ? <span className="block italic">“{row.adminNote}”</span> : null}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="text-right">
+                          <button
+                            className="btn btn-ghost whitespace-nowrap px-3 py-1 text-xs"
+                            onClick={() => {
+                              setNotice(null);
+                              setDialog({ mode: "edit", date: data.date, employee: row.employee, record: row });
+                            }}
+                            type="button"
+                          >
+                            {row.checkOutAt ? "Edit" : "Check out"}
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -177,16 +239,32 @@ export default function AttendancePage() {
             ) : (
               <div className="divide-y divide-line">
                 {data.absent.map((emp) => (
-                  <Link key={emp.id} href={`/employees/${emp.id}`} className="flex items-center justify-between px-5 py-3 hover:bg-canvas">
+                  <div key={emp.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-canvas">
                     <div>
-                      <p className="font-semibold">{emp.name}</p>
+                      <Link className="font-semibold hover:text-leaf" href={`/employees/${emp.id}`}>
+                        {emp.name}
+                      </Link>
                       <p className="text-xs text-muted">
                         {emp.employeeCode} · {emp.designation}
                         {emp.phone ? ` · ${emp.phone}` : ""}
                       </p>
                     </div>
-                    <StatusBadge status="ABSENT" />
-                  </Link>
+                    <div className="flex items-center gap-3">
+                      <StatusBadge status="ABSENT" />
+                      {canMark ? (
+                        <button
+                          className="btn btn-primary px-3 py-1 text-xs"
+                          onClick={() => {
+                            setNotice(null);
+                            setDialog({ mode: "mark", date: data.date, employee: emp });
+                          }}
+                          type="button"
+                        >
+                          Mark present
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
@@ -195,6 +273,16 @@ export default function AttendancePage() {
       ) : (
         <TableSkeleton rows={5} />
       )}
+
+      {dialog ? (
+        <AttendanceDialog
+          key={`${dialog.mode}-${dialog.employee.id}-${dialog.date}`}
+          target={dialog}
+          projects={projects}
+          onClose={() => setDialog(null)}
+          onSaved={saved}
+        />
+      ) : null}
     </div>
   );
 }

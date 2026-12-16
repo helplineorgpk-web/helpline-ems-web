@@ -31,6 +31,16 @@ export function formatTime(value: string | Date) {
   }).format(new Date(value));
 }
 
+// "HH:MM" (24-hour, Pakistan time), the value an <input type="time"> takes.
+export function timeInputPK(value: string | Date) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(value));
+}
+
 export function formatDateTime(value: string | Date) {
   return `${formatDate(value)} · ${formatTime(value)}`;
 }

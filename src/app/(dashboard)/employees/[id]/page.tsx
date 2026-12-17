@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { Dropdown } from "@/components/dropdown";
 import { DetailSkeleton } from "@/components/skeleton";
+import { AttendanceCalendar } from "@/components/attendance-calendar";
 import { ErrorText, Field, PageHeader, Pagination, StatusBadge, TypeBadge } from "@/components/ui";
 import { formatDate, formatTime } from "@/lib/datetime";
 import { EMPLOYEE_STATUSES, APP_ROLES } from "@/lib/constants";
@@ -324,6 +325,15 @@ export default function EmployeeDetailPage() {
             {employee.assignments.length === 0 ? <p className="text-sm text-muted">Not assigned to any project.</p> : null}
           </div>
         </div>
+      </div>
+
+      <div className="mt-6">
+        <AttendanceCalendar
+          employee={employee}
+          projects={projects}
+          // Refresh only the history lists so unsaved edits in the form above survive.
+          onChanged={() => showHistoryPage("attendance", historyPages.current.attendance)}
+        />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-2">

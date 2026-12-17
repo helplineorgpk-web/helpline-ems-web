@@ -160,6 +160,31 @@ function pageInfo(requested: number | undefined, total: number) {
   return { page, pages, total, pageSize: DETAIL_PAGE_SIZE };
 }
 
+function mapAttendance(doc: Record<string, unknown>, projects: Map<string, ProjectRow>) {
+  const rowId = objectId(doc._id);
+  if (!rowId) return null;
+  const projectId = objectId(doc.projectId);
+  return {
+    id: rowId,
+    employeeId: objectId(doc.employeeId),
+    projectId: projectId || null,
+    date: text(doc.date),
+    checkInAt: asDate(doc.checkInAt),
+    checkOutAt: doc.checkOutAt == null ? null : asDate(doc.checkOutAt),
+    autoCheckedOut: doc.autoCheckedOut === true,
+    checkInLat: optionalNumber(doc.checkInLat),
+    checkInLng: optionalNumber(doc.checkInLng),
+    checkInAccuracy: optionalNumber(doc.checkInAccuracy),
+    checkInMocked: doc.checkInMocked === true,
+    checkInLocationStatus: optionalText(doc.checkInLocationStatus),
+    manualEntry: doc.manualEntry === true,
+    adminName: optionalText(doc.adminName),
+    adminNote: optionalText(doc.adminNote),
+    createdAt: asDate(doc.createdAt),
+    project: projectId ? projects.get(projectId) ?? null : null,
+  };
+}
+
 export async function getEmployeeDetail(
   id: string,
   options: { attendancePage?: number; reportsPage?: number } = {},
@@ -198,30 +223,7 @@ export async function getEmployeeDetail(
   const projects = projectsById(projectDocs);
 
   const attendance = attendanceDocs
-    .map((doc) => {
-      const rowId = objectId(doc._id);
-      if (!rowId) return null;
-      const projectId = objectId(doc.projectId);
-      return {
-        id: rowId,
-        employeeId: objectId(doc.employeeId),
-        projectId: projectId || null,
-        date: text(doc.date),
-        checkInAt: asDate(doc.checkInAt),
-        checkOutAt: doc.checkOutAt == null ? null : asDate(doc.checkOutAt),
-        autoCheckedOut: doc.autoCheckedOut === true,
-        checkInLat: optionalNumber(doc.checkInLat),
-        checkInLng: optionalNumber(doc.checkInLng),
-        checkInAccuracy: optionalNumber(doc.checkInAccuracy),
-        checkInMocked: doc.checkInMocked === true,
-        checkInLocationStatus: optionalText(doc.checkInLocationStatus),
-        manualEntry: doc.manualEntry === true,
-        adminName: optionalText(doc.adminName),
-        adminNote: optionalText(doc.adminNote),
-        createdAt: asDate(doc.createdAt),
-        project: projectId ? projects.get(projectId) ?? null : null,
-      };
-    })
+    .map((doc) => mapAttendance(doc, projects))
     .filter(present)
     .sort((a, b) => b.date.localeCompare(a.date));
 
@@ -257,6 +259,25 @@ export async function getEmployeeDetail(
     reports,
     reportsPaging,
   });
+}
+
+// One calendar month ("YYYY-MM") of an employee's attendance, oldest first. Null when the employee is missing.
+export async function getEmployeeAttendanceMonth(id: string, month: string) {
+  if (!/^[a-f0-9]{24}$/i.test(id)) return null;
+  const oid = { $oid: id };
+  const [employeeDocs, attendanceDocs, projectDocs] = await Promise.all([
+    readCollection("Employee", { _id: oid }, undefined, 1),
+    // Dates are "YYYY-MM-DD" strings, so a string range covers the month.
+    readCollection("Attendance", { employeeId: oid, date: { $gte: `${month}-01`, $lte: `${month}-31` } }, { date: 1, _id: 1 }),
+    readCollection("Project"),
+  ]);
+  const employee = employeeDocs.map(mapEmployee).find(Boolean);
+  if (!employee) return null;
+  const projects = projectsById(projectDocs);
+  return {
+    employee: { id: employee.id, status: employee.status, createdAt: employee.createdAt },
+    attendance: attendanceDocs.map((doc) => mapAttendance(doc, projects)).filter(present),
+  };
 }
 
 async function emailTaken(email: string, exceptId: string) {

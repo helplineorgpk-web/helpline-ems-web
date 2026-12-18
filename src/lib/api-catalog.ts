@@ -177,6 +177,15 @@ export const API_CATALOG = [
   },
   {
     group: "admin",
+    method: "GET",
+    path: "/api/admin/employees/:id/attendance",
+    title: "Employee attendance for one month",
+    auth: "admin cookie",
+    notes: "Query: ?month=YYYY-MM (default: this month). Feeds the attendance calendar on the employee page.",
+    sortOrder: 19,
+  },
+  {
+    group: "admin",
     method: "PATCH",
     path: "/api/admin/employees/:id",
     title: "Update employee",
